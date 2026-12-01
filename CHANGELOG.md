@@ -2,6 +2,32 @@
 
 This changelog documents **only the two most recently published GitHub releases** of `local_backupftp`, using the exact differences between each published tag and the immediately preceding published release tag. Release `2.4.5`, published on 2026-10-25, supersedes `2.4.3` in the two-release selection. No changes from earlier release ranges or unreleased commits are included.
 
+## [2.6.0] - 2026-11-27
+
+- Preserve native automated backup filenames in unique backup- and destination-specific directories, retaining existing paths for previously transferred copies.
+- Add count-based retention of completed automatic backups per course and storage destination, alongside day-based retention and indefinite storage. Pending or failed transfers do not count as replacements.
+- Show course names, filenames, sizes and destination-specific status in automatic backup history.
+- Improve retention pagination and regression coverage.
+
+**Comparison:** [2.5.1...2.6.0](https://github.com/EduardoKrausME/moodle-local_backupftp/compare/2.5.1...2.6.0)
+
+## [2.5.1] - 2026-11-25
+
+- Repair missing restore-source database fields and indexes on installations that already passed the historical migration savepoint, adding fields in dependency order without overwriting existing data.
+- Add regression tests for untouched and partially upgraded restore tables.
+
+**Comparison:** [2.5.0...2.5.1](https://github.com/EduardoKrausME/moodle-local_backupftp/compare/2.5.0...2.5.1)
+
+## [2.5.0] - 2026-11-24
+
+- Add Amazon S3, DigitalOcean Spaces and generic S3-compatible storage providers using a shared S3 client.
+- Capture successful native automated course backups, stage private copies and transfer them through a scheduled queue to selected destinations, with retry handling and optional day-based retention.
+- Keep native and manual backups separate from automatic-copy deletion; pause transfers and deletion when destination configuration changes or the feature is disabled.
+- Add automatic backup configuration, history, database schema, event observer, scheduled task and regression tests.
+- Expand Spanish translations and add Argentinian Spanish, Simplified and Traditional Chinese, Turkish, Polish and Dutch language coverage.
+
+**Comparison:** [2.4.5...2.5.0](https://github.com/EduardoKrausME/moodle-local_backupftp/compare/2.4.5...2.5.0)
+
 ## [2.4.5] - 2026-10-25
 
 Published: 2026-10-25 03:31:51 UTC (00:31:51 America/Sao_Paulo).
