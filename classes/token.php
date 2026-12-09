@@ -39,7 +39,7 @@ class token {
     /**
      * Create a new transfer token.
      *
-     * The plain token is returned only once. Only the SHA-256 hash is stored.
+     * The transfer token is returned once. Store its public identifier and derived HMAC key.
      *
      * @param string $name Friendly token name.
      * @return array{token:string,record:stdClass}
@@ -50,12 +50,13 @@ class token {
 
         self::cleanup_expired();
 
-        $plain = self::generate_plain_token();
+        $plain = signed_url::generate_token();
         $now = time();
 
         $record = (object)[
             'name' => self::clean_name($name),
-            'tokenhash' => self::hash_token($plain),
+            'tokenhash' => signed_url::fingerprint($plain),
+            'signingkey' => bin2hex(signed_url::signing_key($plain)),
             'timecreated' => $now,
             'timeexpires' => $now + self::get_lifetime(),
             'lastused' => 0,
@@ -94,54 +95,73 @@ class token {
     }
 
     /**
-     * Validate a token and return its record.
+     * Verify a signed URL and atomically consume its nonce.
      *
-     * @param string $plain Plain token.
-     * @param bool $touch Update last used/download counter.
+     * @param string $jwt Request signature.
+     * @param string $requesturi Raw request URI.
+     * @param bool $touch Update usage counters.
      * @return stdClass|null
-     * @throws \dml_exception
      */
-    public static function validate(string $plain, bool $touch = true): ?stdClass {
+    public static function validate(string $jwt, string $requesturi, bool $touch = true): ?stdClass {
         global $DB;
 
-        $plain = trim($plain);
-        if ($plain === '') {
+        $kid = signed_url::get_key_id($jwt);
+        if ($kid === null) {
             return null;
         }
-
-        $record = $DB->get_record("local_backupftp_token", [
-            'tokenhash' => self::hash_token($plain),
-            'revoked' => 0,
+        $record = $DB->get_record('local_backupftp_token', [
+            'tokenhash' => $kid, 'revoked' => 0,
         ]);
-
-        if (!$record) {
+        $now = time();
+        if (!$record || (int)$record->timeexpires <= $now ||
+                !preg_match('/^[a-f0-9]{64}$/D', (string)($record->signingkey ?? ''))) {
+            return null;
+        }
+        $claims = signed_url::verify($jwt, $requesturi, hex2bin($record->signingkey), $now);
+        if (!$claims || $claims['exp'] <= $now) {
             return null;
         }
 
-        if ((int)$record->timeexpires < time()) {
+        // The unique index prevents concurrent requests from consuming the same JWT.
+        $DB->delete_records_select('local_backupftp_jwt_nonce', 'timeexpires <= ?', [$now]);
+        if ($DB->record_exists('local_backupftp_jwt_nonce', ['jti' => $claims['jti']])) {
+            return null;
+        }
+        try {
+            $DB->insert_record('local_backupftp_jwt_nonce', (object)[
+                'jti' => $claims['jti'], 'timeexpires' => $claims['exp'],
+            ]);
+        } catch (\dml_write_exception $e) {
+            return null;
+        }
+
+        // Do not authorise a request which expired while waiting for the database.
+        if ($claims['exp'] <= time() || (int)$record->timeexpires <= time() ||
+                !$DB->record_exists('local_backupftp_token', ['id' => $record->id, 'revoked' => 0])) {
             return null;
         }
 
         if ($touch) {
-            $record->lastused = time();
-            $record->downloadcount = ((int)$record->downloadcount) + 1;
-            $DB->update_record("local_backupftp_token", $record);
+            // Never overwrite revocation state with the earlier record snapshot.
+            $DB->execute('UPDATE {local_backupftp_token}
+                              SET lastused = ?, downloadcount = downloadcount + 1
+                            WHERE id = ? AND revoked = 0', [$now, $record->id]);
         }
 
         return $record;
     }
 
     /**
-     * Validate token from request or throw a Moodle exception.
+     * Require a fresh signed GET request.
      *
-     * @param bool $touch Update last used/download counter.
+     * @param bool $touch Update usage counters.
      * @return stdClass
-     * @throws moodle_exception
-     * @throws \dml_exception
      */
     public static function require_valid_token(bool $touch = true): stdClass {
-        $plain = self::get_request_token();
-        $record = self::validate($plain, $touch);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+            throw new moodle_exception('token_invalid_or_expired', 'local_backupftp');
+        }
+        $record = self::validate(self::get_request_token(), $_SERVER['REQUEST_URI'] ?? '', $touch);
         if (!$record) {
             throw new moodle_exception('token_invalid_or_expired', 'local_backupftp');
         }
@@ -150,38 +170,13 @@ class token {
     }
 
     /**
-     * Return token supplied by query/body param or Authorization Bearer header.
+     * Get the signed request JWT, never the original transfer token.
      *
      * @return string
      */
     public static function get_request_token(): string {
-        $token = optional_param('token', '', PARAM_RAW_TRIMMED);
-        if ($token !== '') {
-            return $token;
-        }
-
-        $headers = [];
-        if (function_exists('getallheaders')) {
-            $headers = getallheaders();
-        }
-
-        foreach ($headers as $name => $value) {
-            if (strtolower($name) === 'authorization' && preg_match('/^Bearer\s+(.+)$/i', trim($value), $matches)) {
-                return trim($matches[1]);
-            }
-        }
-
-        if (!empty($_SERVER['HTTP_AUTHORIZATION']) &&
-            preg_match('/^Bearer\s+(.+)$/i', trim($_SERVER['HTTP_AUTHORIZATION']), $matches)) {
-            return trim($matches[1]);
-        }
-
-        if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) &&
-            preg_match('/^Bearer\s+(.+)$/i', trim($_SERVER['REDIRECT_HTTP_AUTHORIZATION']), $matches)) {
-            return trim($matches[1]);
-        }
-
-        return '';
+        $jwt = $_GET['jwt'] ?? '';
+        return is_string($jwt) ? $jwt : '';
     }
 
     /**
@@ -208,6 +203,7 @@ class token {
     public static function cleanup_expired(): void {
         global $DB;
 
+        $DB->delete_records_select('local_backupftp_jwt_nonce', 'timeexpires <= ?', [time()]);
         $cutoff = time() - WEEKSECS;
         $DB->delete_records_select("local_backupftp_token",
             '(timeexpires < :cutoffexpired) OR (revoked = 1 AND timecreated < :cutoffrevoked)',
@@ -287,29 +283,6 @@ class token {
         }
 
         return '';
-    }
-
-    /**
-     * Generate plain token.
-     *
-     * @return string
-     */
-    private static function generate_plain_token(): string {
-        if (function_exists('random_bytes')) {
-            return 'lbf_' . bin2hex(random_bytes(32));
-        }
-
-        return 'lbf_' . random_string(64);
-    }
-
-    /**
-     * Hash token.
-     *
-     * @param string $plain Plain token.
-     * @return string
-     */
-    private static function hash_token(string $plain): string {
-        return hash('sha256', trim($plain));
     }
 
     /**

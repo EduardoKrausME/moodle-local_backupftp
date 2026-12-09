@@ -162,6 +162,27 @@ function xmldb_local_backupftp_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026112500, 'local', 'backupftp');
     }
 
+    if ($oldversion < 2026120900) {
+        $table = new xmldb_table('local_backupftp_jwt_nonce');
+        if (!$dbman->table_exists($table)) {
+            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+            $table->add_field('jti', XMLDB_TYPE_CHAR, '32', null, XMLDB_NOTNULL);
+            $table->add_field('timeexpires', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL);
+            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $table->add_index('jti_uix', XMLDB_INDEX_UNIQUE, ['jti']);
+            $table->add_index('timeexpires_ix', XMLDB_INDEX_NOTUNIQUE, ['timeexpires']);
+            $dbman->create_table($table);
+        }
+        $tokens = new xmldb_table('local_backupftp_token');
+        $signingkey = new xmldb_field('signingkey', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'tokenhash');
+        if (!$dbman->field_exists($tokens, $signingkey)) {
+            $dbman->add_field($tokens, $signingkey);
+        }
+        // Existing bearer tokens have no registered signing key.
+        $DB->set_field('local_backupftp_token', 'revoked', 1);
+        upgrade_plugin_savepoint(true, 2026120900, 'local', 'backupftp');
+    }
+
     return true;
 }
 

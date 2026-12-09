@@ -47,7 +47,11 @@ class transfer_client {
         }
 
         $parts = parse_url($wwwroot);
-        if (empty($parts['scheme']) || empty($parts['host']) || !in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+        if (empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            throw new moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
+        }
+
+        if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
             throw new moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
         }
 
@@ -85,6 +89,10 @@ class transfer_client {
         $token = trim(str_replace(["\r", "\n", "\t", chr(0)], '', $token));
         if ($token === '') {
             throw new moodle_exception('transfer_restore_token_required', 'local_backupftp');
+        }
+
+        if (!signed_url::is_signing_token($token)) {
+            throw new moodle_exception('transfer_new_token_required', 'local_backupftp');
         }
 
         return $token;
@@ -125,10 +133,9 @@ class transfer_client {
         $url = self::build_url($wwwroot, '/local/backupftp/api.php', [
             'action' => 'backups',
             'limit' => 2000,
-            'token' => $token,
         ]);
 
-        $response = self::request($url, $ip);
+        $response = self::request($url, $ip, $token);
         $json = json_decode($response['body'], true);
 
         if (!is_array($json)) {
@@ -158,10 +165,9 @@ class transfer_client {
         $url = self::build_url($wwwroot, '/local/backupftp/api.php', [
             'action' => 'users',
             'limit' => 5000,
-            'token' => $token,
         ]);
 
-        $response = self::request($url, $ip);
+        $response = self::request($url, $ip, $token);
         $json = json_decode($response['body'], true);
 
         if (!is_array($json)) {
@@ -203,14 +209,13 @@ class transfer_client {
 
         $url = self::build_url($wwwroot, '/local/backupftp/download.php', [
             'f' => $remotefile,
-            'token' => $token,
         ]);
 
         $logs[] = get_string('transfer_restore_downloading', 'local_backupftp', [
-            'url' => self::mask_token_in_url($url),
+            'url' => $url,
         ]);
 
-        self::request($url, $ip, $target);
+        self::request($url, $ip, $token, $target);
 
         clearstatcache(true, $target);
         $size = is_file($target) ? (int)filesize($target) : 0;
@@ -231,7 +236,7 @@ class transfer_client {
      * @return string
      */
     public static function build_url(string $wwwroot, string $path, array $params = []): string {
-        $wwwroot = rtrim($wwwroot, '/');
+        $wwwroot = self::clean_wwwroot($wwwroot);
         $path = '/' . ltrim($path, '/');
         $query = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
 
@@ -257,16 +262,18 @@ class transfer_client {
      *
      * @param string $url URL.
      * @param string $ip Optional old IP to force DNS resolution.
+     * @param string $token Shared signing token.
      * @param string $targetfile Optional target file for streaming downloads.
      * @return array{httpcode:int,body:string}
      * @throws moodle_exception
      */
-    private static function request(string $url, string $ip = '', string $targetfile = ''): array {
+    private static function request(string $url, string $ip, string $token, string $targetfile = ''): array {
         if (!function_exists('curl_init')) {
             throw new moodle_exception('transfer_restore_curl_required', 'local_backupftp');
         }
 
-        $ch = curl_init($url);
+        $signedurl = signed_url::sign($url, $token);
+        $ch = curl_init($signedurl);
         if (!$ch) {
             throw new moodle_exception('transfer_restore_curl_required', 'local_backupftp');
         }
@@ -288,8 +295,14 @@ class transfer_client {
         }
 
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_MAXREDIRS, 3);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+        } else {
+            curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+        }
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
         curl_setopt($ch, CURLOPT_TIMEOUT, $targetfile === '' ? 120 : 0);
         curl_setopt($ch, CURLOPT_ENCODING, '');
@@ -307,7 +320,7 @@ class transfer_client {
 
         $body = curl_exec($ch);
         $errno = curl_errno($ch);
-        $error = curl_error($ch);
+        $error = preg_replace('/([?&]jwt=)[A-Za-z0-9_.-]+/', '$1[redacted]', curl_error($ch));
         $httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         curl_close($ch);
@@ -322,7 +335,7 @@ class transfer_client {
             throw new moodle_exception('transfer_restore_http_error', 'local_backupftp', '', s($error));
         }
 
-        if ($httpcode >= 400 || $httpcode == 0) {
+        if ($httpcode < 200 || $httpcode >= 300) {
             if ($targetfile !== '') {
                 @unlink($targetfile);
             }
@@ -333,15 +346,5 @@ class transfer_client {
             'httpcode' => $httpcode,
             'body' => is_string($body) ? $body : '',
         ];
-    }
-
-    /**
-     * Hide token value in URLs printed to logs.
-     *
-     * @param string $url URL.
-     * @return string
-     */
-    private static function mask_token_in_url(string $url): string {
-        return preg_replace('/([?&]token=)[^&]+/i', '$1***', $url);
     }
 }
