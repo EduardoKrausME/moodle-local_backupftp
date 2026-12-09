@@ -47,7 +47,8 @@ class transfer_client {
         }
 
         $parts = parse_url($wwwroot);
-        if (empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+        if (empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) ||
+                isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
             throw new moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
         }
 

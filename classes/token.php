@@ -179,8 +179,8 @@ class token {
      * @return string
      */
     public static function get_request_token(): string {
-        $jwt = $_GET['jwt'] ?? '';
-        return is_string($jwt) ? $jwt : '';
+        $jwt = filter_input(INPUT_GET, 'jwt', FILTER_UNSAFE_RAW, FILTER_REQUIRE_SCALAR);
+        return is_string($jwt) ? clean_param($jwt, PARAM_RAW) : '';
     }
 
     /**

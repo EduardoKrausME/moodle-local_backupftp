@@ -48,9 +48,15 @@ final class access_test extends \advanced_testcase {
             $this->assertTrue(has_capability('local/backupftp:manage', $context));
 
             foreach ([
-                static function() { access::require_siteadmin(); },
-                static function() { token::create('Denied'); },
-                static function() { token::revoke(0); },
+                static function() {
+                    access::require_siteadmin();
+                },
+                static function() {
+                    token::create('Denied');
+                },
+                static function() {
+                    token::revoke(0);
+                },
             ] as $operation) {
                 try {
                     $operation();

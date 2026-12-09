@@ -25,6 +25,8 @@
 namespace local_backupftp;
 
 /**
+ * Tests for signed transfer requests and token validation.
+ *
  * @covers \local_backupftp\signed_url
  * @covers \local_backupftp\token
  */
