@@ -119,6 +119,9 @@ class token {
 
         // The unique index prevents concurrent requests from consuming the same JWT.
         $DB->delete_records_select('local_backupftp_jwt_nonce', 'timeexpires <= ?', [$now]);
+        if ($DB->record_exists('local_backupftp_jwt_nonce', ['jti' => $claims['jti']])) {
+            return null;
+        }
         try {
             $DB->insert_record('local_backupftp_jwt_nonce', (object)[
                 'jti' => $claims['jti'], 'timeexpires' => $claims['exp'],
