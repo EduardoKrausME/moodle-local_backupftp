@@ -23,17 +23,20 @@ selection use all currently enabled destinations.
 
 On the restore screen, files are listed by their source destination, and queue entries
 record that destination to avoid ambiguity when multiple servers contain the same filename.
-Moodle-to-Moodle transfers use HTTPS and per-request EdDSA signed URLs. Create a
-new transfer token on the source and enter it on the destination. The private
-token is never included in requests; the source stores only its public key
-fingerprint. The JWT is bound to the exact GET request path and query, expires
-after 60 seconds, and can be used only once. Keep server clocks synchronised.
-The PHP Sodium extension is required on both sites. Update both installations
-and create new tokens before starting a migration; legacy bearer tokens are
-revoked on upgrade. Pending remote restore jobs using old tokens must be
-recreated with a new token. The destination retains the private token for queued
-restores; restrict access to its database and backups. Manual authenticated
-downloads are unchanged.
+Moodle-to-Moodle transfers use per-request HS256 signed URLs over HTTP or HTTPS.
+Create a new transfer token on the source and enter it on the destination. The
+original token and derived HMAC key are never included in requests. The source
+stores a public key identifier and a derived 256-bit shared signing key.
+The JWT is bound to the exact GET request path and query, expires after 60
+seconds, and can be used only once. Keep server clocks synchronised.
+HTTPS is recommended: HTTP does not protect response contents from interception
+or tampering, and an intercepted JWT may be used before its first redemption.
+Update both installations and create new tokens before starting a migration;
+legacy bearer tokens are revoked on upgrade. Pending remote restore jobs using
+old tokens must be recreated with a new token. The destination retains the
+original token for queued restores; both databases and their backups contain
+signing credentials and must be protected. Manual authenticated downloads
+are unchanged.
 
 FTP credentials are stored in destination configurations on the Moodle database; restrict
 access to database backups and the `local/backupftp:manage` capability. FTP is not encrypted

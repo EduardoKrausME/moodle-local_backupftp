@@ -50,7 +50,7 @@ try {
                     'backups',
                     'users',
                 ],
-                'auth' => 'Use a fresh signed HTTPS GET URL with an EdDSA JWT in the jwt query parameter',
+                'auth' => 'Use a fresh signed HTTP or HTTPS GET URL with an HS256 JWT in the jwt query parameter',
                 'tokenlifetime' => token::get_lifetime(),
             ]);
             break;

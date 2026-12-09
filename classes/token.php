@@ -39,7 +39,7 @@ class token {
     /**
      * Create a new transfer token.
      *
-     * The private signing token is returned once. Only the public key fingerprint is stored.
+     * The transfer token is returned once. Store its public identifier and derived HMAC key.
      *
      * @param string $name Friendly token name.
      * @return array{token:string,record:stdClass}
@@ -56,6 +56,7 @@ class token {
         $record = (object)[
             'name' => self::clean_name($name),
             'tokenhash' => signed_url::fingerprint($plain),
+            'signingkey' => bin2hex(signed_url::signing_key($plain)),
             'timecreated' => $now,
             'timeexpires' => $now + self::get_lifetime(),
             'lastused' => 0,
@@ -104,16 +105,20 @@ class token {
     public static function validate(string $jwt, string $requesturi, bool $touch = true): ?stdClass {
         global $DB;
 
-        $claims = signed_url::verify($jwt, $requesturi);
-        if (!$claims) {
+        $kid = signed_url::get_key_id($jwt);
+        if ($kid === null) {
             return null;
         }
-
         $record = $DB->get_record('local_backupftp_token', [
-            'tokenhash' => $claims['fingerprint'], 'revoked' => 0,
+            'tokenhash' => $kid, 'revoked' => 0,
         ]);
         $now = time();
-        if (!$record || (int)$record->timeexpires <= $now || $claims['exp'] <= $now) {
+        if (!$record || (int)$record->timeexpires <= $now ||
+                !preg_match('/^[a-f0-9]{64}$/D', (string)($record->signingkey ?? ''))) {
+            return null;
+        }
+        $claims = signed_url::verify($jwt, $requesturi, hex2bin($record->signingkey), $now);
+        if (!$claims || $claims['exp'] <= $now) {
             return null;
         }
 
@@ -147,16 +152,13 @@ class token {
     }
 
     /**
-     * Require a fresh signed HTTPS GET request.
+     * Require a fresh signed GET request.
      *
      * @param bool $touch Update usage counters.
      * @return stdClass
      */
     public static function require_valid_token(bool $touch = true): stdClass {
-        global $CFG;
-
-        $https = is_https() || (!empty($CFG->sslproxy) && parse_url($CFG->wwwroot, PHP_URL_SCHEME) === 'https');
-        if (!$https || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
             throw new moodle_exception('token_invalid_or_expired', 'local_backupftp');
         }
         $record = self::validate(self::get_request_token(), $_SERVER['REQUEST_URI'] ?? '', $touch);

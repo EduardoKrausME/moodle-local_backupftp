@@ -173,6 +173,11 @@ function xmldb_local_backupftp_upgrade($oldversion) {
             $table->add_index('timeexpires_ix', XMLDB_INDEX_NOTUNIQUE, ['timeexpires']);
             $dbman->create_table($table);
         }
+        $tokens = new xmldb_table('local_backupftp_token');
+        $signingkey = new xmldb_field('signingkey', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'tokenhash');
+        if (!$dbman->field_exists($tokens, $signingkey)) {
+            $dbman->add_field($tokens, $signingkey);
+        }
         // Existing bearer tokens have no registered signing key.
         $DB->set_field('local_backupftp_token', 'revoked', 1);
         upgrade_plugin_savepoint(true, 2026120900, 'local', 'backupftp');

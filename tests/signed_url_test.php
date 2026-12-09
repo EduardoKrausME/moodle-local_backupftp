@@ -31,17 +31,7 @@ namespace local_backupftp;
 final class signed_url_test extends \advanced_testcase {
 
     /**
-     * Require Sodium for signing tests.
-     */
-    protected function setUp(): void {
-        parent::setUp();
-        if (!function_exists('sodium_crypto_sign_seed_keypair')) {
-            $this->markTestSkipped('PHP Sodium is not installed.');
-        }
-    }
-
-    /**
-     * Extract a JWT and raw request target from an HTTPS signed URL.
+     * Extract a JWT and raw request target from a signed URL.
      *
      * @param string $url Signed URL.
      * @return array
@@ -53,21 +43,25 @@ final class signed_url_test extends \advanced_testcase {
     }
 
     /**
-     * Signatures bind the exact request and do not contain the private token.
+     * Signatures bind the exact request and do not contain the shared token.
      */
     public function test_request_binding(): void {
         $token = signed_url::generate_token();
         $url = signed_url::sign('https://example.test/moodle/local/backupftp/api.php?action=users&limit=50', $token);
         [$jwt, $target] = $this->request_parts($url);
         $this->assertStringNotContainsString($token, $url);
-        $claims = signed_url::verify($jwt, $target);
+        $key = signed_url::signing_key($token);
+        $claims = signed_url::verify($jwt, $target, $key);
+        $this->assertNotSame(bin2hex($key), $claims['fingerprint']);
+        $this->assertStringNotContainsString(bin2hex($key), $url);
+        $this->assertNull(signed_url::verify($jwt, $target, random_bytes(32)));
         $this->assertSame(signed_url::fingerprint($token), $claims['fingerprint']);
-        $this->assertNull(signed_url::verify($jwt, str_replace('limit=50', 'limit=51', $target)));
-        $this->assertNull(signed_url::verify($jwt, str_replace('/api.php', '/download.php', $target)));
-        $this->assertNull(signed_url::verify($jwt, $target, $claims['exp']));
-        $this->assertNull(signed_url::verify($jwt, $target, $claims['exp'] - 100));
+        $this->assertNull(signed_url::verify($jwt, str_replace('limit=50', 'limit=51', $target), $key));
+        $this->assertNull(signed_url::verify($jwt, str_replace('/api.php', '/download.php', $target), $key));
+        $this->assertNull(signed_url::verify($jwt, $target, $key, $claims['exp']));
+        $this->assertNull(signed_url::verify($jwt, $target, $key, $claims['exp'] - 100));
         $tampered = ($jwt[0] === 'a' ? 'b' : 'a') . substr($jwt, 1);
-        $this->assertNull(signed_url::verify($tampered, str_replace($jwt, $tampered, $target)));
+        $this->assertNull(signed_url::verify($tampered, str_replace($jwt, $tampered, $target), $key));
     }
 
     /**
@@ -90,7 +84,7 @@ final class signed_url_test extends \advanced_testcase {
     }
 
     /**
-     * Reject unsigned legacy tokens and non-HTTPS origins.
+     * Reject legacy bearer tokens.
      */
     public function test_legacy_token_rejected(): void {
         $this->expectException(\moodle_exception::class);
@@ -98,18 +92,24 @@ final class signed_url_test extends \advanced_testcase {
     }
 
     /**
-     * Reject HTTP before a transfer is made.
+     * Both HTTP and HTTPS require valid signed requests.
      */
-    public function test_http_rejected(): void {
-        $this->expectException(\moodle_exception::class);
-        transfer_client::clean_wwwroot('http://example.test');
+    public function test_http_and_https(): void {
+        $token = signed_url::generate_token();
+        $key = signed_url::signing_key($token);
+        foreach (['http', 'https'] as $scheme) {
+            $root = $scheme . '://example.test';
+            $this->assertSame($root, transfer_client::clean_wwwroot($root));
+            [$jwt, $target] = $this->request_parts(signed_url::sign($root . '/api.php?action=info', $token));
+            $this->assertNotNull(signed_url::verify($jwt, $target, $key));
+        }
     }
 
     /**
-     * Direct signing also requires HTTPS.
+     * Other transport schemes are not supported.
      */
-    public function test_http_signing_rejected(): void {
+    public function test_other_scheme_rejected(): void {
         $this->expectException(\moodle_exception::class);
-        signed_url::sign('http://example.test/api.php', signed_url::generate_token());
+        signed_url::sign('ftp://example.test/api.php', signed_url::generate_token());
     }
 }

@@ -25,7 +25,7 @@
 namespace local_backupftp;
 
 /**
- * EdDSA JWTs backed by a transfer token containing a private Ed25519 seed.
+ * HS256 JWTs backed by a high-entropy shared transfer token.
  */
 class signed_url {
     /** @var int Maximum JWT lifetime in seconds. */
@@ -40,7 +40,6 @@ class signed_url {
      * @return string
      */
     public static function generate_token(): string {
-        self::require_sodium();
         return self::PREFIX . bin2hex(random_bytes(32));
     }
 
@@ -55,22 +54,40 @@ class signed_url {
     }
 
     /**
-     * Derive the public key fingerprint stored on the issuing site.
+     * Derive a public key identifier distinct from the signing key.
      *
-     * @param string $token Signing token.
+     * @param string $token Transfer token.
      * @return string
      */
     public static function fingerprint(string $token): string {
-        $pair = self::keypair($token);
-        try {
-            return self::public_fingerprint(sodium_crypto_sign_publickey($pair));
-        } finally {
-            sodium_memzero($pair);
-        }
+        return self::key_id(self::signing_key($token));
     }
 
     /**
-     * Sign one HTTPS GET request. Never send the private token itself.
+     * Derive a 256-bit HMAC key from the original transfer token.
+     *
+     * @param string $token Transfer token.
+     * @return string Raw signing key.
+     */
+    public static function signing_key(string $token): string {
+        if (!self::is_signing_token($token)) {
+            throw new \moodle_exception('transfer_new_token_required', 'local_backupftp');
+        }
+        return hash_hmac('sha256', 'local_backupftp:hs256:signing:v1', hex2bin(substr($token, strlen(self::PREFIX))), true);
+    }
+
+    /**
+     * Identify a signing key without exposing it.
+     *
+     * @param string $key Raw HMAC key.
+     * @return string
+     */
+    private static function key_id(string $key): string {
+        return hash('sha256', 'local_backupftp:hs256:kid:v1:' . $key);
+    }
+
+    /**
+     * Sign one HTTP or HTTPS GET request. Never send the shared token itself.
      *
      * @param string $url Unsigned URL.
      * @param string $token Signing token.
@@ -79,9 +96,9 @@ class signed_url {
      */
     public static function sign(string $url, string $token, ?int $now = null): string {
         $parts = parse_url($url);
-        if (!$parts || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) ||
+        if (!$parts || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) || empty($parts['host']) ||
                 isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
-            throw new \moodle_exception('transfer_https_required', 'local_backupftp');
+            throw new \moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
         }
         $target = $parts['path'] ?? '/';
         if (isset($parts['query'])) {
@@ -91,39 +108,30 @@ class signed_url {
             throw new \moodle_exception('token_invalid_or_expired', 'local_backupftp');
         }
         $now = $now ?? time();
-        $pair = self::keypair($token);
-        try {
-            $public = sodium_crypto_sign_publickey($pair);
-            $secret = sodium_crypto_sign_secretkey($pair);
-            try {
-                $header = self::encode(json_encode([
-                    'alg' => 'EdDSA', 'typ' => 'JWT', 'kid' => self::encode($public),
-                ]));
-                $payload = self::encode(json_encode([
-                    'htm' => 'GET', 'htu' => $target, 'iat' => $now, 'exp' => $now + self::LIFETIME,
-                    'jti' => bin2hex(random_bytes(16)),
-                ], JSON_UNESCAPED_SLASHES));
-                $message = $header . '.' . $payload;
-                $jwt = $message . '.' . self::encode(sodium_crypto_sign_detached($message, $secret));
-            } finally {
-                sodium_memzero($secret);
-            }
-        } finally {
-            sodium_memzero($pair);
-        }
+        $key = self::signing_key($token);
+        $header = self::encode(json_encode([
+            'alg' => 'HS256', 'typ' => 'JWT', 'kid' => self::key_id($key),
+        ]));
+        $payload = self::encode(json_encode([
+            'htm' => 'GET', 'htu' => $target, 'iat' => $now, 'exp' => $now + self::LIFETIME,
+            'jti' => bin2hex(random_bytes(16)),
+        ], JSON_UNESCAPED_SLASHES));
+        $message = $header . '.' . $payload;
+        $jwt = $message . '.' . self::encode(hash_hmac('sha256', $message, $key, true));
         return $url . (isset($parts['query']) ? '&' : '?') . 'jwt=' . $jwt;
     }
 
     /**
-     * Verify a signed request target and return the public fingerprint and nonce.
+     * Verify a signed request target with the registered shared key.
      *
      * @param string $jwt JWT from the request.
      * @param string $requesturi Raw request URI, including the JWT.
+     * @param string $key Raw 256-bit HMAC key.
      * @param int|null $now Optional clock for testing.
      * @return array|null
      */
-    public static function verify(string $jwt, string $requesturi, ?int $now = null): ?array {
-        if (!function_exists('sodium_crypto_sign_verify_detached') || strlen($jwt) > 16384 ||
+    public static function verify(string $jwt, string $requesturi, string $key, ?int $now = null): ?array {
+        if (strlen($key) !== 32 || strlen($jwt) > 16384 ||
                 !preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $jwt)) {
             return null;
         }
@@ -142,14 +150,14 @@ class signed_url {
         $header = json_decode(self::decode($head), true);
         $payload = json_decode(self::decode($body), true);
         $signature = self::decode($sig);
-        if (!is_array($header) || !is_array($payload) || ($header['alg'] ?? '') !== 'EdDSA' ||
+        if (!is_array($header) || !is_array($payload) || ($header['alg'] ?? '') !== 'HS256' ||
                 ($header['typ'] ?? '') !== 'JWT' || !is_string($header['kid'] ?? null) ||
-                strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES) {
+                strlen($signature) !== 32) {
             return null;
         }
-        $public = self::decode($header['kid']);
-        if (strlen($public) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES ||
-                !sodium_crypto_sign_verify_detached($signature, $head . '.' . $body, $public)) {
+        $kid = self::key_id($key);
+        if (!hash_equals($kid, $header['kid']) ||
+                !hash_equals(hash_hmac('sha256', $head . '.' . $body, $key, true), $signature)) {
             return null;
         }
         $now = $now ?? time();
@@ -160,46 +168,26 @@ class signed_url {
                 !is_string($payload['jti'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $payload['jti'])) {
             return null;
         }
-        return ['fingerprint' => self::public_fingerprint($public), 'jti' => $payload['jti'],
+        return ['fingerprint' => $kid, 'jti' => $payload['jti'],
             'exp' => $payload['exp']];
     }
 
     /**
-     * Require the Sodium signing extension.
-     */
-    private static function require_sodium(): void {
-        if (!function_exists('sodium_crypto_sign_seed_keypair')) {
-            throw new \moodle_exception('transfer_sodium_required', 'local_backupftp');
-        }
-    }
-
-    /**
-     * Derive a signing keypair from the private token.
+     * Extract an untrusted key identifier for database lookup only.
      *
-     * @param string $token Signing token.
-     * @return string
+     * @param string $jwt Request JWT.
+     * @return string|null
      */
-    private static function keypair(string $token): string {
-        self::require_sodium();
-        if (!self::is_signing_token($token)) {
-            throw new \moodle_exception('transfer_new_token_required', 'local_backupftp');
+    public static function get_key_id(string $jwt): ?string {
+        if (strlen($jwt) > 16384 || !preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $jwt)) {
+            return null;
         }
-        $seed = hex2bin(substr($token, strlen(self::PREFIX)));
-        try {
-            return sodium_crypto_sign_seed_keypair($seed);
-        } finally {
-            sodium_memzero($seed);
+        $header = json_decode(self::decode(explode('.', $jwt)[0]), true);
+        if (!is_array($header) || ($header['alg'] ?? '') !== 'HS256' || ($header['typ'] ?? '') !== 'JWT' ||
+                !is_string($header['kid'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $header['kid'])) {
+            return null;
         }
-    }
-
-    /**
-     * Domain-separated fingerprint of a public verification key.
-     *
-     * @param string $public Public key.
-     * @return string
-     */
-    private static function public_fingerprint(string $public): string {
-        return hash('sha256', 'local_backupftp:jwt:v1:' . $public);
+        return $header['kid'];
     }
 
     /**

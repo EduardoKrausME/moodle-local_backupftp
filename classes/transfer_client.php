@@ -51,8 +51,8 @@ class transfer_client {
             throw new moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
         }
 
-        if (strtolower($parts['scheme']) !== 'https') {
-            throw new moodle_exception('transfer_https_required', 'local_backupftp');
+        if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            throw new moodle_exception('transfer_restore_wwwroot_invalid', 'local_backupftp');
         }
 
         return $wwwroot;
@@ -262,7 +262,7 @@ class transfer_client {
      *
      * @param string $url URL.
      * @param string $ip Optional old IP to force DNS resolution.
-     * @param string $token Private signing token.
+     * @param string $token Shared signing token.
      * @param string $targetfile Optional target file for streaming downloads.
      * @return array{httpcode:int,body:string}
      * @throws moodle_exception
@@ -299,9 +299,9 @@ class transfer_client {
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         if (defined('CURLOPT_PROTOCOLS_STR')) {
-            curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'https');
+            curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
         } else {
-            curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         }
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 30);
         curl_setopt($ch, CURLOPT_TIMEOUT, $targetfile === '' ? 120 : 0);
