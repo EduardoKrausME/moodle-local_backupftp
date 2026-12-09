@@ -24,21 +24,90 @@
 
 namespace local_backupftp\privacy;
 
+use core_privacy\local\metadata\collection;
+use core_privacy\local\request\approved_contextlist;
+use core_privacy\local\request\approved_userlist;
+use core_privacy\local\request\contextlist;
+use core_privacy\local\request\userlist;
+
 /**
- * The local_backupftp module does not store any data.
+ * Describes personal data transferred by the backup and migration services.
  *
  * @package   local_backupftp
  * @copyright 2025 Eduardo Kraus {@link https://eduardokraus.com}
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class provider implements \core_privacy\local\metadata\null_provider {
+class provider implements
+        \core_privacy\local\metadata\provider,
+        \core_privacy\local\request\plugin\provider,
+        \core_privacy\local\request\core_userlist_provider {
+
     /**
-     * Get the language string identifier with the component's language
-     * file to explain why this plugin stores no data.
+     * Describe the data sent to configured destinations and requesting Moodle sites.
      *
-     * @return  string
+     * @param collection $collection The metadata collection.
+     * @return collection
      */
-    public static function get_reason(): string {
-        return "privacy:metadata";
+    public static function get_metadata(collection $collection): collection {
+        $collection->add_external_location_link('configured_storage', [
+            'backupfile' => 'privacy:metadata:backupfile',
+        ], 'privacy:metadata');
+
+        $collection->add_external_location_link('remote_moodle', [
+            'backupfile' => 'privacy:metadata:backupfile',
+            'userprofile' => 'privacy:metadata:remote_moodle:userprofile',
+        ], 'privacy:metadata:remote_moodle');
+
+        return $collection;
+    }
+
+    /**
+     * No individual user contexts are tracked for transferred archives or profiles.
+     *
+     * @param int $userid The user ID.
+     * @return contextlist
+     */
+    public static function get_contexts_for_userid(int $userid): contextlist {
+        return new contextlist();
+    }
+
+    /**
+     * Individual user data cannot be exported from transferred archives.
+     *
+     * @param approved_contextlist $contextlist The approved contexts.
+     */
+    public static function export_user_data(approved_contextlist $contextlist): void {
+    }
+
+    /**
+     * Preserve backup archives; their retention is managed by the administrator.
+     *
+     * @param \context $context The context.
+     */
+    public static function delete_data_for_all_users_in_context(\context $context): void {
+    }
+
+    /**
+     * Do not modify backup archives or remote Moodle sites for individual requests.
+     *
+     * @param approved_contextlist $contextlist The approved contexts.
+     */
+    public static function delete_data_for_user(approved_contextlist $contextlist): void {
+    }
+
+    /**
+     * No individual users are tracked for transferred archives or profiles.
+     *
+     * @param userlist $userlist The list of users in the context.
+     */
+    public static function get_users_in_context(userlist $userlist): void {
+    }
+
+    /**
+     * Preserve backup archives and data already transferred to remote sites.
+     *
+     * @param approved_userlist $userlist The approved users.
+     */
+    public static function delete_data_for_users(approved_userlist $userlist): void {
     }
 }
