@@ -28,9 +28,7 @@ $capabilities = [
     "local/backupftp:manage" => [
         "captype" => "write",
         "contextlevel" => CONTEXT_SYSTEM,
-        "archetypes" => [
-            "coursecreator" => CAP_ALLOW,
-            "manager" => CAP_ALLOW,
-        ],
+        "riskbitmask" => RISK_PERSONAL | RISK_DATALOSS | RISK_CONFIG,
+        "archetypes" => [],
     ],
 ];

@@ -29,7 +29,7 @@ require(__DIR__ . '/../../config.php');
 require_login();
 
 $context = context_system::instance();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 $PAGE->set_context($context);
 $PAGE->set_url(new moodle_url('/local/backupftp/tokens.php'));

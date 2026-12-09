@@ -48,6 +48,8 @@ class token {
     public static function create(string $name = ''): array {
         global $DB;
 
+        access::require_siteadmin();
+
         self::cleanup_expired();
 
         $plain = signed_url::generate_token();
@@ -81,6 +83,8 @@ class token {
      */
     public static function revoke(int $id): bool {
         global $DB;
+
+        access::require_siteadmin();
 
         if (!$DB->record_exists("local_backupftp_token", ['id' => $id])) {
             return false;

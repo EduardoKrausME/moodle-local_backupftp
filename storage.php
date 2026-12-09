@@ -28,7 +28,7 @@ use local_backupftp\form\storage_form;
 use local_backupftp\storage\manager;
 
 require_login();
-require_capability('local/backupftp:manage', context_system::instance());
+\local_backupftp\access::require_siteadmin();
 
 $id = optional_param('id', 0, PARAM_INT);
 $type = optional_param('type', '', PARAM_ALPHANUMEXT);

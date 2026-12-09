@@ -36,7 +36,7 @@ $PAGE->set_context($context);
 $PAGE->set_url(new moodle_url('/local/backupftp/download.php'));
 
 // Download can be authorized in two ways:
-// 1) Logged in manager with sesskey (legacy/manual use).
+// 1) Logged in site administrator with sesskey (legacy/manual use).
 // 2) Valid transfer token, usually used by another Moodle instance.
 $tokenrecord = null;
 $requesttoken = token::get_request_token();
@@ -44,7 +44,7 @@ if ($requesttoken !== '') {
     $tokenrecord = token::require_valid_token(true);
 } else {
     require_login();
-    require_capability('local/backupftp:manage', $context);
+    \local_backupftp\access::require_siteadmin();
     require_sesskey();
 }
 

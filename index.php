@@ -36,7 +36,7 @@ $PAGE->set_title(get_string('courses_and_categories', 'local_backupftp'));
 $PAGE->set_heading(get_string('courses_and_categories', 'local_backupftp'));
 
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('local_backupftp/index', local_backupftp_get_index_context());

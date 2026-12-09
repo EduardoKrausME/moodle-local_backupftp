@@ -183,6 +183,11 @@ function xmldb_local_backupftp_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120900, 'local', 'backupftp');
     }
 
+    if ($oldversion < 2026120901) {
+        local_backupftp_upgrade_admin_access();
+        upgrade_plugin_savepoint(true, 2026120901, 'local', 'backupftp');
+    }
+
     return true;
 }
 
@@ -212,4 +217,23 @@ function local_backupftp_upgrade_restore_source_fields(database_manager $dbman, 
     if (!$dbman->index_exists($table, $index)) {
         $dbman->add_index($table, $index);
     }
+}
+
+
+/**
+ * Remove legacy grants and invalidate tokens issued before the admin-only policy.
+ */
+function local_backupftp_upgrade_admin_access(): void {
+    global $DB;
+
+    $grants = $DB->get_records('role_capabilities', [
+        'capability' => 'local/backupftp:manage',
+        'permission' => CAP_ALLOW,
+    ]);
+    foreach ($grants as $grant) {
+        unassign_capability('local/backupftp:manage', $grant->roleid, $grant->contextid);
+    }
+
+    // Old tokens do not record their issuer, so none can be trusted after this upgrade.
+    $DB->set_field('local_backupftp_token', 'revoked', 1);
 }

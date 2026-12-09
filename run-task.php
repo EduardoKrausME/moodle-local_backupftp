@@ -46,7 +46,7 @@ $PAGE->set_title(get_string('manual_cron_title', 'local_backupftp'));
 $PAGE->set_heading(get_string('manual_cron_title', 'local_backupftp'));
 
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template("local_backupftp/page_navigation", [

@@ -38,7 +38,7 @@ $PAGE->set_heading(get_string('backup_courses_and_categories', 'local_backupftp'
 $PAGE->requires->js_call_amd('local_backupftp/categoryselector', 'init');
 
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template("local_backupftp/page_navigation", [

@@ -24,8 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die;
 
-$plugin->version = 2026120900;
-$plugin->release = '2.6.1';
+$plugin->version = 2026120901;
+$plugin->release = '2.6.2';
 $plugin->requires = 2020011900;
 $plugin->maturity = MATURITY_STABLE;
 $plugin->component = "local_backupftp";

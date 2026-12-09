@@ -28,7 +28,7 @@ use local_backupftp\service_contract;
 
 $context = \context_system::instance();
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 $download = optional_param('download', 0, PARAM_BOOL);
 $PAGE->set_context($context);

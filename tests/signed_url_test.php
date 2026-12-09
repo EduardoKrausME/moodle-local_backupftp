@@ -69,6 +69,7 @@ final class signed_url_test extends \advanced_testcase {
      */
     public function test_nonce_and_revocation(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
         $created = token::create('Migration');
         $url = 'https://example.test/local/backupftp/download.php?f=course.mbz';
         [$jwt, $target] = $this->request_parts(signed_url::sign($url, $created['token']));

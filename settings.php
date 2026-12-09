@@ -26,6 +26,10 @@ defined('MOODLE_INTERNAL') || die;
 
 global $OUTPUT;
 
+if (!is_siteadmin()) {
+    return;
+}
+
 require_once($CFG->dirroot . '/local/backupftp/lib.php');
 
 $settings = new admin_settingpage('local_backupftp', get_string('pluginname', 'local_backupftp'));
@@ -60,10 +64,6 @@ if ($hassiteconfig) {
             $CFG->wwwroot . '/local/backupftp/tokens.php'
         )
     );
-}
-
-if (!is_siteadmin()) {
-    return;
 }
 
 $settings->add(new admin_setting_heading('local_backupftp/indexlinks',
