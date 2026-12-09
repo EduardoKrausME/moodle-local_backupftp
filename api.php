@@ -32,6 +32,7 @@ require_once("{$CFG->dirroot}/course/lib.php");
 
 @header('Content-Type: application/json; charset=utf-8');
 @header('Cache-Control: no-store, no-cache, must-revalidate');
+@header('Referrer-Policy: no-referrer');
 
 try {
     $action = optional_param('action', 'info', PARAM_ALPHANUMEXT);

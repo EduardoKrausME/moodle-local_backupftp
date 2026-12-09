@@ -127,10 +127,17 @@ class token {
             return null;
         }
 
+        // Do not authorise a request which expired while waiting for the database.
+        if ($claims['exp'] <= time() || (int)$record->timeexpires <= time() ||
+                !$DB->record_exists('local_backupftp_token', ['id' => $record->id, 'revoked' => 0])) {
+            return null;
+        }
+
         if ($touch) {
-            $record->lastused = $now;
-            $record->downloadcount = ((int)$record->downloadcount) + 1;
-            $DB->update_record('local_backupftp_token', $record);
+            // Never overwrite revocation state with the earlier record snapshot.
+            $DB->execute('UPDATE {local_backupftp_token}
+                              SET lastused = ?, downloadcount = downloadcount + 1
+                            WHERE id = ? AND revoked = 0', [$now, $record->id]);
         }
 
         return $record;

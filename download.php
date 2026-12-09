@@ -95,8 +95,14 @@ $filesize = (int)filesize($fullreal);
 @header('Content-Type: application/vnd.moodle.backup');
 @header('Content-Disposition: attachment; filename="' . $filename . '"');
 @header('Content-Length: ' . $filesize);
-@header('Cache-Control: private, must-revalidate');
-@header('Pragma: public');
+if ($tokenrecord) {
+    @header('Cache-Control: private, no-store, no-cache, must-revalidate');
+    @header('Pragma: no-cache');
+    @header('Referrer-Policy: no-referrer');
+} else {
+    @header('Cache-Control: private, must-revalidate');
+    @header('Pragma: public');
+}
 @header('Expires: 0');
 @header('X-Local-BackupFTP-Token-Auth: ' . ($tokenrecord ? '1' : '0'));
 
