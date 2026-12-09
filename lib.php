@@ -33,8 +33,7 @@
 function local_backupftp_extend_navigation(global_navigation $nav) {
     global $CFG;
 
-    $context = context_system::instance();
-    if (has_capability("moodle/site:config", $context)) {
+    if (is_siteadmin()) {
 
         $node = $nav->add(
             get_string("pluginname", "local_backupftp"),
@@ -60,7 +59,7 @@ function local_backupftp_extend_navigation(global_navigation $nav) {
  * @throws coding_exception
  */
 function local_backupftp_extend_navigation_course($navigation, $course, $context) {
-    if (has_capability("moodle/site:config", $context)) {
+    if (is_siteadmin()) {
         $certificatenode1 = $navigation->add(get_string("pluginname", "local_backupftp"),
             null, navigation_node::TYPE_CONTAINER, null, "course_certificatebeautiful");
         $url = new moodle_url("/local/backupftp/index.php", ["course" => $course->id]);

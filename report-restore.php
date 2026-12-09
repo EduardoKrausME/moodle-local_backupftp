@@ -35,7 +35,7 @@ $PAGE->set_title(get_string('restore_report', 'local_backupftp'));
 $PAGE->set_heading(get_string('restore_report', 'local_backupftp'));
 
 require_login();
-require_capability("local/backupftp:manage", context_system::instance());
+\local_backupftp\access::require_siteadmin();
 
 $table = new restore_view("backup_report");
 

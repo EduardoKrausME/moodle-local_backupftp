@@ -29,7 +29,7 @@ use local_backupftp\form\automatic_form;
 
 $context = context_system::instance();
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 $url = new moodle_url('/local/backupftp/automatic.php');
 $home = new moodle_url('/local/backupftp/');
 $PAGE->set_context($context);

@@ -42,7 +42,7 @@ $PAGE->requires->strings_for_js(['yes', 'no'], 'moodle');
 $PAGE->requires->strings_for_js(['confirmation'], 'admin');
 
 require_login();
-require_capability('local/backupftp:manage', $context);
+\local_backupftp\access::require_siteadmin();
 
 // Action: recreate (CSRF-protected).
 $recreate = optional_param('recreate', 0, PARAM_INT);
