@@ -23,7 +23,17 @@ selection use all currently enabled destinations.
 
 On the restore screen, files are listed by their source destination, and queue entries
 record that destination to avoid ambiguity when multiple servers contain the same filename.
-The old HTTP transfer-token API for Moodle-to-Moodle migration is still supported.
+Moodle-to-Moodle transfers use HTTPS and per-request EdDSA signed URLs. Create a
+new transfer token on the source and enter it on the destination. The private
+token is never included in requests; the source stores only its public key
+fingerprint. The JWT is bound to the exact GET request path and query, expires
+after 60 seconds, and can be used only once. Keep server clocks synchronised.
+The PHP Sodium extension is required on both sites. Update both installations
+and create new tokens before starting a migration; legacy bearer tokens are
+revoked on upgrade. Pending remote restore jobs using old tokens must be
+recreated with a new token. The destination retains the private token for queued
+restores; restrict access to its database and backups. Manual authenticated
+downloads are unchanged.
 
 FTP credentials are stored in destination configurations on the Moodle database; restrict
 access to database backups and the `local/backupftp:manage` capability. FTP is not encrypted

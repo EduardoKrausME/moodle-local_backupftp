@@ -200,15 +200,14 @@ class api {
     /**
      * List local backup files and backup queue rows.
      *
-     * @param string $requesttoken Plain request token, used to build direct download URLs.
      * @return array
      * @throws \dml_exception
      * @throws \Exception
      */
-    public static function list_backups(string $requesttoken = ''): array {
+    public static function list_backups(): array {
         global $DB;
 
-        $files = self::list_local_backup_files($requesttoken);
+        $files = self::list_local_backup_files();
 
         $limit = self::get_limit();
         $offset = self::get_offset();
@@ -487,14 +486,13 @@ class api {
     /**
      * Recursively list local .mbz files.
      *
-     * @param string $requesttoken Token used in direct download URL.
      * @return array
      * @throws \core\exception\moodle_exception
      * @throws \coding_exception
      * @throws \dml_exception
      * @throws \Exception
      */
-    private static function list_local_backup_files(string $requesttoken): array {
+    private static function list_local_backup_files(): array {
         $root = localfilepath::get_path();
         $rootreal = realpath($root);
         if (!$rootreal || !is_dir($rootreal)) {
@@ -524,9 +522,6 @@ class api {
             $relpath = str_replace(DIRECTORY_SEPARATOR, '/', $relpath);
 
             $params = ['f' => $relpath];
-            if ($requesttoken !== '') {
-                $params['token'] = $requesttoken;
-            }
 
             $origin = self::get_backup_file_origin($fileinfo->getFilename());
 

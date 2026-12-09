@@ -35,12 +35,7 @@ require_once("{$CFG->dirroot}/course/lib.php");
 
 try {
     $action = optional_param('action', 'info', PARAM_ALPHANUMEXT);
-    $requesttoken = token::get_request_token();
-    $tokenrecord = null;
-
-    if ($action !== 'info') {
-        $tokenrecord = token::require_valid_token(true);
-    }
+    $tokenrecord = token::require_valid_token(true);
 
     switch ($action) {
         case 'info':
@@ -54,7 +49,7 @@ try {
                     'backups',
                     'users',
                 ],
-                'auth' => 'Use token=TOKEN or Authorization: Bearer TOKEN',
+                'auth' => 'Use a fresh signed HTTPS GET URL with an EdDSA JWT in the jwt query parameter',
                 'tokenlifetime' => token::get_lifetime(),
             ]);
             break;
@@ -76,7 +71,7 @@ try {
             break;
 
         case 'backups':
-            local_backupftp_api_response(api::list_backups($requesttoken), $tokenrecord);
+            local_backupftp_api_response(api::list_backups(), $tokenrecord);
             break;
 
         case 'users':
